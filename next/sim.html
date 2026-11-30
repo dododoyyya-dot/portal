@@ -1,0 +1,181 @@
+<!doctype html><html lang="ko"><head><meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>가선정 시뮬레이션 | 대한민국플라잉디스크연맹</title>
+<style>
+:root{--line:#e2e6ec;--gray:#7a8290}
+body{font-family:'Pretendard','맑은 고딕',sans-serif;margin:0;background:#f4f6f9;color:#1c2430}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:20px;margin:0 0 4px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;border:0;font-weight:800;font-size:14px;cursor:pointer;color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px}
+th{background:#0e7490;color:#fff;padding:6px 10px;white-space:nowrap}
+td{border:1px solid #e0e8ec;padding:5px 10px}
+.tag{font-size:10px;font-weight:900;color:#fff;padding:2px 8px;border-radius:999px;white-space:nowrap}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="kfdf.js?v=20260914a"></script>
+<link rel="stylesheet" href="wrapfix.css?v=20261111b">
+</head><body>
+<div class="wrap">
+  <h1>🧪 선정·배정 예행연습 <span style="font-size:13px;font-weight:600;color:var(--gray)">— 실제 신청 데이터로 연습만 · 서버에 아무것도 반영되지 않습니다</span></h1>
+  <div style="font-size:12.5px;color:var(--gray);margin-bottom:14px">표에서 <b>판정과 배정강사를 직접 바꿔가며</b> 실제 선정처럼 연습하세요. 위 집계표는 바꿀 때마다 자동 갱신됩니다. 정원: 학교체육 70 · 방과후 30 / 강사 1인 최대 2개교 권장(초과 시 빨간 표시).</div>
+  <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn" style="background:#0e7490" onclick="run(true)">⚡ 자동 가선정으로 채우기</button>
+    <button class="btn" style="background:#8a919d" onclick="run(false)">⬜ 빈 상태로 시작 (전부 미정)</button>
+    <button class="btn" style="background:#0f766e" onclick="dlCSV()" id="dlBtn" disabled>⬇ 현재 화면 엑셀(CSV) 저장</button>
+    <span id="stamp" style="align-self:center;font-size:12.5px;color:var(--gray)"></span>
+  </div>
+  <div id="poolBox" style="margin-bottom:12px"></div>
+  <div id="deny" style="display:none;background:#fff;border-radius:12px;padding:30px;text-align:center;font-weight:800">🔒 관리자 로그인이 필요합니다. <a href="login.html">로그인 하러 가기</a></div>
+  <div id="sumBox" style="overflow-x:auto;margin-bottom:16px"></div>
+  <div id="listBox" style="overflow-x:auto"></div>
+</div>
+<script>
+KFDF.initApp();
+const AUTH=firebase.auth();const DB=firebase.firestore();
+function esc(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+const EDU_ROSTER='강다연,강수경,강유라,권남혁,권태수,권희찬,김나리,김나연,김남영,김다윤,김도야,김미영,김민정,김상훈,김선미,김성관,김연상,김연우,김영빈,김유진,김이현,김재우,김정심,김정희,김지아,김한효,김현서,남궁영민,노현정,류선주,문상우,문현민,박광열,박규미,박규성,박기정,박미리,박상명,박선희,박성곤,박영환,박주송,박찬혜,방서인,방수림,방수민,배성호,백지은,성연선,손성민,송희은,신고운이,신세란,신은상,신호철,안미진,안환기,양지선,엄혁주,여인찬,연선주,염정선,오주연,우소라,유정미,윤경희,윤연진,윤태경,은보라,이가영,이다봄,이대천,이소희,이솔지,이수환,이승훈,이영진,이영철,이용기,이은실,이은지,이재우,이재천,이지영,이한민,이현표,임성경,임아륜,장경숙,전경윤,전성현,정광섭,정예온,정인용,정지수,정진호,정창윤,조용대,조현숙,조혜진,조홍익,지미연,천관문,천효정,최문규,최윤형,최인향,최종선,최종은,최지안,최창훈,한문아,한미향,허지범,황규빈,황성하,황윤경,황인중'.split(',');
+function inRoster(n){return EDU_ROSTER.indexOf(String(n||'').replace(/\s/g,''))>=0}
+const KFDF_REGIONS=['서울·경기','강원','충청','전라','경상','제주'];
+const SIDO2REG={'서울':'서울·경기','인천':'서울·경기','경기':'서울·경기','강원':'강원','대전':'충청','세종':'충청','충청북':'충청','충북':'충청','충청남':'충청','충남':'충청','광주':'전라','전라북':'전라','전북':'전라','전라남':'전라','전남':'전라','부산':'경상','대구':'경상','울산':'경상','경상북':'경상','경북':'경상','경상남':'경상','경남':'경상','제주':'제주'};
+const REG_ALIAS={'서울경기':'서울·경기','수도권':'서울·경기','서울/경기':'서울·경기','충청권':'충청','전라권':'전라','경상권':'경상','제주권':'제주','강원권':'강원'};
+function appRegion(s){
+  const raw=String(s.region||'').trim();
+  if(KFDF_REGIONS.indexOf(raw)>=0)return raw;
+  const norm=REG_ALIAS[raw.replace(/\s/g,'')];
+  if(norm)return norm;
+  const src=String(s.city||'')||String(s.school||'');
+  for(const k in SIDO2REG){if(src.indexOf(k)===0)return SIDO2REG[k]}
+  // 학교명에 시도가 섞인 경우 (예: 부산신남초)
+  for(const k in SIDO2REG){if(String(s.school||'').indexOf(k)===0)return SIDO2REG[k]}
+  return raw||'';
+}
+function appTypeOf(s){
+  const t=String((s.type||'')+' '+(s.typeKey||'')).toLowerCase();
+  if(t.indexOf('after')>=0||t.indexOf('방과후')>=0||t.indexOf('늘봄')>=0||t.indexOf('돌봄')>=0)return '방과후·늘봄·돌봄';
+  if(t.indexOf('school')>=0||t.indexOf('학교')>=0)return '학교체육 강습';
+  return String(s.type||'');
+}
+function simSido(c){c=String(c||'');const M={'경상남도':'경남','경상북도':'경북','충청북도':'충북','충청남도':'충남','밀양':'경남','김해':'경남','포항':'경북','구미':'경북'};
+  for(const s of ['부산','대구','울산','서울','인천','경기','대전','세종','광주','전남','전북','강원','제주','경상남도','경상북도','충청북도','충청남도','경남','경북','충북','충남','밀양','김해','포항','구미']){
+    if(c.indexOf(s)>=0)return M[s]||(s.length>2?s.slice(0,2):s);}
+  return '';}
+let ROWS=null;let POOL={};
+async function run(auto){if(auto===undefined)auto=true;
+  const u=AUTH.currentUser;
+  if(!u){document.getElementById('deny').style.display='block';return}
+  document.getElementById('stamp').textContent='계산 중…';
+  let apps,users;
+  try{
+    apps=(await DB.collection('schoolApplications').get()).docs.filter(d=>!d.data().deleted);
+    users=(await DB.collection('users').where('status','==','approved').get()).docs.filter(d=>!d.data().deleted);
+  }catch(e){document.getElementById('deny').style.display='block';document.getElementById('stamp').textContent='';return}
+  document.getElementById('deny').style.display='none';
+  const QUOTA={'학교체육 강습':70,'방과후·늘봄·돌봄':30};
+  const rows=apps.map(d=>{const v=d.data();
+    const ty=appTypeOf(v);const st=v.status||'';
+    const isE=inRoster(String(v.eduName||''))||inRoster(String(v.selfName||''))||inRoster(String(v.teacher||''));
+    let sc=0;if(st==='선정'||st==='배정완료')sc+=10;if(isE)sc+=3;if(st==='접수')sc+=2;if(st==='대기')sc+=1;
+    return {school:String(v.school||'').trim(),ty,st,reg:appRegion(v),city:String(v.city||''),sup:String(v.support||''),tea:String(v.teacher||''),E:isE,sc};});
+  const seen={};rows.sort((a,b)=>b.sc-a.sc);
+  rows.forEach(r=>{const k=r.school+'|'+r.ty;if(seen[k])r.dup=true;else seen[k]=1;});
+  const cand={'학교체육 강습':[],'방과후·늘봄·돌봄':[]};
+  rows.forEach(r=>{
+    const mid=/중학교|중학고|고등학교|여중|여고/.test(r.school);
+    if(r.dup){r.v='보류(중복)';return}
+    if(mid){r.v=r.school.indexOf('분진')>=0?'선정-용품만(정원외)':'보류(중등)';return}
+    if(r.sup.indexOf('용품만')>=0){r.v='선정-용품만(정원외)';return}
+    cand[r.ty]&&cand[r.ty].push(r);
+  });
+  Object.keys(cand).forEach(ty=>{cand[ty].forEach((r,i)=>{r.v=i<QUOTA[ty]?'선정(임시)':'예비(정원초과)';});});
+  const pool={};
+  users.forEach(d=>{const uu=d.data();const f=uu.instructorFor||{};
+    if(!f.school&&!f.after)return;
+    pool[uu.name]={base:String(uu.baseCity||''),reg:uu.region||'',sch:!!f.school,aft:!!f.after,edu:!!uu.edu2026,cap:2};});
+  rows.forEach(r=>{
+    if(r.v!=='선정(임시)'){r.inst=r.v.indexOf('용품만')>=0?'(용품 발송만)':'';return}
+    const teaName=r.tea.split('(')[0].trim();
+    if(pool[teaName]){r.inst=teaName+' ✦본인지도';return}
+    const need=r.ty==='학교체육 강습'?'sch':'aft';
+    const ssd=simSido(r.city);let best=null;
+    for(const nm in pool){const c=pool[nm];
+      if(!c[need]||c.cap<=0)continue;
+      if(ssd&&c.base.replace('경상남도','경남').replace('경상북도','경북').indexOf(ssd)>=0){if(!best||(c.edu&&!pool[best].edu))best=nm;}}
+    if(!best){for(const nm in pool){const c=pool[nm];
+      if(!c[need]||c.cap<=0)continue;
+      if(c.reg.slice(0,2)===String(r.reg||'').slice(0,2)){if(!best||(c.edu&&!pool[best].edu))best=nm;}}}
+    if(best){pool[best].cap--;r.inst=best;}else r.inst='⚠ 미정(강사부족)';
+  });
+  POOL=pool;
+  if(!auto){rows.forEach(r=>{if(!r.dup&&r.v!=='보류(중등)'){r.v='미정';r.inst='';}});}
+  ROWS=rows;
+  render();
+  document.getElementById('dlBtn').disabled=false;
+  document.getElementById('stamp').textContent=new Date().toLocaleString('ko-KR')+' 기준 · 신청 '+rows.length+'건';
+}
+function instCount(){
+  const c={};ROWS.forEach(r=>{const n=String(r.inst||'').replace(' ✦본인지도','');if(n&&n.indexOf('미정')<0&&n.indexOf('용품')<0)c[n]=(c[n]||0)+1;});
+  return c;
+}
+function render(){
+  const rows=ROWS;
+  const regs=['서울·경기','강원','충청','전라','경상','제주'];
+  const cnt=(rg,f)=>rows.filter(r=>String(r.reg||'').slice(0,2)===rg.slice(0,2)&&f(r)).length;
+  let h='<table><tr><th>권역</th><th>학교체육 선정</th><th>방과후 선정</th><th>용품만</th><th>예비</th><th>보류</th><th>미정</th></tr>';
+  let ta=0,tb=0,tg=0,te=0,th2=0,tm=0;
+  regs.forEach(rg=>{const a=cnt(rg,r=>r.v==='선정(임시)'&&r.ty==='학교체육 강습'),b=cnt(rg,r=>r.v==='선정(임시)'&&r.ty!=='학교체육 강습'),g=cnt(rg,r=>String(r.v).indexOf('용품만')>=0),e=cnt(rg,r=>String(r.v).indexOf('예비')>=0),hh=cnt(rg,r=>String(r.v).indexOf('보류')>=0),mm=cnt(rg,r=>r.v==='미정');
+    if(a+b+g+e+hh+mm===0)return;ta+=a;tb+=b;tg+=g;te+=e;th2+=hh;tm+=mm;
+    h+='<tr><td>'+rg+'</td><td align="center">'+a+'</td><td align="center">'+b+'</td><td align="center">'+g+'</td><td align="center">'+e+'</td><td align="center">'+hh+'</td><td align="center">'+mm+'</td></tr>';});
+  const overA=ta>70?' style="color:#C41E2F"':'';const overB=tb>30?' style="color:#C41E2F"':'';
+  h+='<tr style="font-weight:800;background:#eef4f6"><td>합계 (정원 70/30)</td><td align="center"'+overA+'>'+ta+' / 70</td><td align="center"'+overB+'>'+tb+' / 30</td><td align="center">'+tg+'</td><td align="center">'+te+'</td><td align="center">'+th2+'</td><td align="center">'+tm+'</td></tr></table>';
+  document.getElementById('sumBox').innerHTML=h;
+  // 강사 배정 현황
+  const ic=instCount();
+  const over=Object.keys(ic).filter(n=>ic[n]>2);
+  document.getElementById('poolBox').innerHTML=Object.keys(ic).length?('<div style="font-size:12px;font-weight:800;margin-bottom:4px">👟 강사 배정 현황 <span style="font-weight:600;color:var(--gray)">(권장 1인 2개교'+(over.length?' — <b style=\'color:#C41E2F\'>초과: '+over.join(', ')+'</b>':'')+')</span></div><div style="display:flex;gap:5px;flex-wrap:wrap">'+Object.keys(ic).sort((a,b)=>ic[b]-ic[a]).map(n=>'<span style="font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;background:'+(ic[n]>2?'#C41E2F':'#153A77')+';color:#fff">'+esc(n)+' '+ic[n]+'</span>').join('')+'</div>'):'';
+  // 편집형 목록
+  const VS=['미정','선정(임시)','예비(정원초과)','선정-용품만(정원외)','보류(중복)','보류(중등)','보류(기타)'];
+  const col={'선정(임시)':'#0f766e','선정-용품만(정원외)':'#b8860b','예비(정원초과)':'#8a919d','보류(중복)':'#C41E2F','보류(중등)':'#C41E2F','보류(기타)':'#C41E2F','미정':'#555'};
+  const ord={'미정':0,'선정(임시)':1,'선정-용품만(정원외)':2,'예비(정원초과)':3,'보류(중복)':4,'보류(중등)':5,'보류(기타)':6};
+  const names=Object.keys(POOL).sort();
+  let l='<table><tr><th>판정 (직접 변경)</th><th>권역</th><th>학교</th><th>유형</th><th>현재상태</th><th>이수자교</th><th>담당교사</th><th>배정강사 (직접 변경)</th></tr>';
+  rows.forEach((r,i2)=>{r._i=i2;});
+  rows.slice().sort((a,b)=>((ord[a.v]!==undefined?ord[a.v]:9)-(ord[b.v]!==undefined?ord[b.v]:9))||String(a.reg).localeCompare(String(b.reg))).forEach(r=>{
+    const vSel='<select onchange="chV('+r._i+',this.value)" style="padding:4px 6px;border-radius:7px;border:1.5px solid '+(col[r.v]||'#ccc')+';font-weight:800;font-size:12px;color:'+(col[r.v]||'#333')+'">'+VS.map(v=>'<option'+(v===r.v?' selected':'')+'>'+v+'</option>').join('')+'</select>';
+    const cur=String(r.inst||'').replace(' ✦본인지도','');
+    const iSel='<select onchange="chI('+r._i+',this.value)" style="padding:4px 6px;border-radius:7px;border:1.5px solid #d6dee2;font-size:12px;max-width:170px">'
+      +'<option value="">(강사 없음)</option>'
+      +names.map(n=>'<option value="'+esc(n)+'"'+(n===cur?' selected':'')+'>'+esc(n)+(POOL[n].edu?' ✓연수':'')+'</option>').join('')
+      +'</select>'+(String(r.inst||'').indexOf('본인지도')>=0?' <span style="font-size:10.5px;font-weight:900;color:#0f766e">✦본인지도</span>':'')+(String(r.inst||'').indexOf('미정')>=0?' <span style="font-size:10.5px;font-weight:900;color:#C41E2F">⚠부족</span>':'');
+    l+='<tr><td>'+vSel+'</td><td>'+esc(r.reg||'')+'</td><td><b>'+esc(r.school)+'</b></td><td>'+esc(r.ty==='학교체육 강습'?'학교체육':'방과후')+'</td><td>'+esc(r.st)+'</td><td align="center">'+(r.E?'★':'')+'</td><td>'+esc(r.tea)+'</td><td>'+iSel+'</td></tr>';});
+  l+='</table>';
+  document.getElementById('listBox').innerHTML=l;
+}
+function chV(i,v){ROWS[i].v=v;if(String(v).indexOf('선정')<0)ROWS[i].inst='';render();}
+function chI(i,n){
+  const r=ROWS[i];
+  if(!n){r.inst='';render();return}
+  const self=r.tea.split('(')[0].trim()===n;
+  r.inst=n+(self?' ✦본인지도':'');
+  render();
+}
+function dlCSV(){
+  if(!ROWS)return;
+  const hdr=['판정','권역','학교','유형','현재상태','이수자교','담당교사','배정강사(임시)','비고'];
+  const lines=[hdr.join(',')];
+  ROWS.forEach(r=>{
+    lines.push([r.v,r.reg||'',r.school,r.ty,r.st,r.E?'★':'',r.tea,r.inst||'','참고용 가선정 — 확정 아님'].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(','));
+  });
+  const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  const now=new Date();
+  a.download='가선정시뮬레이션_'+now.getFullYear()+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0')+'_'+String(now.getHours()).padStart(2,'0')+String(now.getMinutes()).padStart(2,'0')+'.csv';
+  a.click();
+}
+AUTH.onAuthStateChanged(u=>{if(u)run();else document.getElementById('deny').style.display='block';});
+</script>
+<script>(function(){try{var d=document.createElement("div");d.id="kfdfNextBar";d.style.cssText="position:fixed;left:8px;bottom:8px;z-index:2147483000;background:#8c1622;color:#fff;font:700 11.5px/1.4 sans-serif;padding:5px 10px;border-radius:999px;opacity:.88;pointer-events:none";d.textContent="\uc2dc\ud5d8\uc6a9 \ud654\uba74 \u00b7 \uc800\uc7a5\ud558\uba74 \uc2e4\uc81c \uc790\ub8cc\uac00 \ubc14\ub01d\ub2c8\ub2e4";document.body.appendChild(d)}catch(e){}})();</script></body></html>
