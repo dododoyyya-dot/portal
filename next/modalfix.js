@@ -23,15 +23,16 @@
   function fixInner(e){
     var m=inner(e);if(!m||m.__kfdfMF)return;m.__kfdfMF=1;
     var how=e.__kfdfAlign||'center';
-    if(how==='flex-end'){m.style.setProperty('margin-top','auto','important');m.style.setProperty('margin-bottom','0','important')}
-    else if(how!=='flex-start'){m.style.setProperty('margin-top','auto','important');m.style.setProperty('margin-bottom','auto','important')}
+    if(how==='end'){m.style.setProperty('margin-top','auto','important');m.style.setProperty('margin-bottom','0','important')}
+    else if(how!=='start'){m.style.setProperty('margin-top','auto','important');m.style.setProperty('margin-bottom','auto','important')}
     if(DVH){var mh=/^\s*(\d+(?:\.\d+)?)vh\s*$/.exec(m.style.maxHeight||'');if(mh)m.style.maxHeight=mh[1]+'dvh'}
   }
   function fix(e){
     if(!isOverlay(e))return;
     if(!e.__kfdfMF){
       e.__kfdfMF=1;
-      e.__kfdfAlign=getComputedStyle(e).alignItems;   // 종전 정렬(가운데·아래·위)을 기억
+      var a=String(getComputedStyle(e).alignItems||'');   // 종전 정렬(가운데·아래·위)을 기억 — 브라우저마다 값 표기가 달라(flex-start·start 등) 글자 포함 여부로 판정
+      e.__kfdfAlign=/end/.test(a)?'end':/start/.test(a)?'start':'center';
       e.style.setProperty('align-items','flex-start','important');
       e.style.setProperty('overflow-y','auto','important');
       e.style.setProperty('overscroll-behavior','contain');
