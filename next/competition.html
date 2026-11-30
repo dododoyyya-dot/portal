@@ -4427,11 +4427,14 @@ function sigCleanPixels(data,w,h){
     data[k+3]=a<0?0:(a>255?255:a);
   }
   const ON=40;
-  const minRunX=Math.max(20,Math.floor(w*0.45)),minRunY=Math.max(20,Math.floor(h*0.45));
+  const minRunX=Math.max(20,Math.floor(w*0.70)),minRunY=Math.max(20,Math.floor(h*0.70));   // [서명 깨짐 수정 2026-11-30] 45%→70%: 세로로 긴 획(ㅣ·1)이 테두리로 오인돼 지워지던 문제
+  const thinX=Math.max(3,Math.round(h*0.015)),thinY=Math.max(3,Math.round(w*0.015));   // 이보다 굵으면 테두리가 아니라 획으로 봄
+  const thickAtRow=(y,x)=>{let t=1;for(let d=1;d<=thinX+1&&y-d>=0&&data[((y-d)*w+x)*4+3]>ON;d++)t++;for(let d=1;d<=thinX+1&&y+d<h&&data[((y+d)*w+x)*4+3]>ON;d++)t++;return t};
+  const thickAtCol=(x,y)=>{let t=1;for(let d=1;d<=thinY+1&&x-d>=0&&data[(y*w+x-d)*4+3]>ON;d++)t++;for(let d=1;d<=thinY+1&&x+d<w&&data[(y*w+x+d)*4+3]>ON;d++)t++;return t};
   // 검정·회색(채도 낮은) 직선만 지웁니다 — 빨간 도장의 사각 테두리처럼 색이 있는 선은 도장의 일부이므로 남김
   const gray=k=>(Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])-paperC)<=45;
-  const wipeX=(y,x0,x1)=>{let g=0;for(let t=x0;t<x1;t++)if(gray((y*w+t)*4))g++;if(g>=(x1-x0)*0.8)for(let t=x0;t<x1;t++)data[(y*w+t)*4+3]=0};
-  const wipeY=(x,y0,y1)=>{let g=0;for(let t=y0;t<y1;t++)if(gray((t*w+x)*4))g++;if(g>=(y1-y0)*0.8)for(let t=y0;t<y1;t++)data[(t*w+x)*4+3]=0};
+  const wipeX=(y,x0,x1)=>{if(thickAtRow(y,(x0+x1)>>1)>thinX)return;let g=0;for(let t=x0;t<x1;t++)if(gray((y*w+t)*4))g++;if(g>=(x1-x0)*0.8)for(let t=x0;t<x1;t++)data[(y*w+t)*4+3]=0};
+  const wipeY=(x,y0,y1)=>{if(thickAtCol(x,(y0+y1)>>1)>thinY)return;let g=0;for(let t=y0;t<y1;t++)if(gray((t*w+x)*4))g++;if(g>=(y1-y0)*0.8)for(let t=y0;t<y1;t++)data[(t*w+x)*4+3]=0};
   for(let y=0;y<h;y++){let run=0;for(let x=0;x<=w;x++){const on=x<w&&data[(y*w+x)*4+3]>ON;if(on)run++;else{if(run>=minRunX)wipeX(y,x-run,x);run=0}}}
   for(let x=0;x<w;x++){let run=0;for(let y=0;y<=h;y++){const on=y<h&&data[(y*w+x)*4+3]>ON;if(on)run++;else{if(run>=minRunY)wipeY(x,y-run,y);run=0}}}
   const lab=new Int32Array(N);const comps=[];const stack=[];
@@ -4483,7 +4486,15 @@ function sigCleanPixels(data,w,h){
 }
 // 캔버스 전체에 적용 (그려진 서명 이미지의 배경 제거 — 잘라내기는 하지 않음)
 function sigCleanCanvas(ctx,w,h){
-  try{const img=ctx.getImageData(0,0,w,h);sigCleanPixels(img.data,w,h);ctx.putImageData(img,0,0);return true}catch(e){return false}
+  // [서명 깨짐 수정 2026-11-30] 「저장된 서명 사용하기」는 이미 정리된(배경 투명) 서명을 캔버스에 올린 뒤 이 함수를 다시 불렀고,
+  //   캔버스 높이에 꽉 차게 올라간 획이 「서명란 테두리」로 오인돼 조각조각 지워졌습니다.
+  //   → 불투명한 부분이 꽉 찬 네모(= 배경이 있는 사진)일 때만 그 네모 안을 정리하고, 그 밖(정리본·직접 그린 서명)은 그대로 둡니다.
+  try{const img=ctx.getImageData(0,0,w,h);const d=img.data;let x0=w,y0=h,x1=-1,y1=-1,n=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(d[(y*w+x)*4+3]>=250){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+    if(x1<0)return true;
+    const bw=x1-x0+1,bh=y1-y0+1;
+    if(n<bw*bh*0.97)return true;   // 네모로 꽉 차 있지 않음 = 이미 배경이 없는 서명
+    const sub=ctx.getImageData(x0,y0,bw,bh);sigCleanPixels(sub.data,bw,bh);ctx.putImageData(sub,x0,y0);return true}catch(e){return false}
 }
 // ══════════ [저장된 서명] 마이페이지에 등록한 서명·도장 이미지를 서명 칸에 불러오기 ══════════
 //  마우스·손가락 서명과 병행합니다: 불러온 뒤 덧그릴 수 있고, [지우기]로 지울 수 있습니다.
