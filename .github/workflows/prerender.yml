@@ -1,0 +1,40 @@
+# 검색 로봇(구글 등)이 읽을 수 있게, 공지·대회·일정 목록을 HTML 안에 글자로 미리 넣어 둡니다.
+#  · 하루 세 번 tools/prerender.py 를 돌리고, 내용이 바뀐 날만 main 에 커밋합니다(바뀐 것이 없으면 아무 일도 안 함).
+#  · 지금 바로 돌리기: GitHub 저장소 → Actions → 「검색용 목록 미리 넣기」 → Run workflow
+#  · 끄기: 같은 화면 오른쪽 위 ··· → Disable workflow
+#  · 자세한 설명: tools/README.md
+name: 검색용 목록 미리 넣기
+
+on:
+  schedule:
+    - cron: '7 0,4,9 * * *'   # 한국 시간 09:07 · 13:07 · 18:07 (GitHub 사정으로 몇 분~수십 분 늦을 수 있음)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prerender
+  cancel-in-progress: false
+
+jobs:
+  prerender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 공개 목록을 HTML 에 미리 넣기
+        run: python3 tools/prerender.py
+
+      - name: 바뀐 것이 있으면 커밋
+        run: |
+          if git diff --quiet; then
+            echo "바뀐 것이 없습니다."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html notice.html competition.html calendar.html sitemap.xml
+          git commit -m "검색용 목록 미리 넣기 갱신 (자동 · tools/prerender.py)"
+          git push || (git pull --rebase && git push)
