@@ -2487,12 +2487,26 @@ function exportPayExcel(postId){
 function _payNum(s){const n=parseInt(String(s||'').replace(/[^0-9]/g,''),10);return isNaN(n)?'':n}
 // ══════════ [동의서 출력] 공고의 동의서 이미지 + 지정 위치에 신청자의 수당 정보(성명·주민번호·연락처·계좌)와 전자서명을 기입해 인쇄 ══════════
 //  onlyUid 가 있으면 본인 것 한 장, 없으면 확정된 신청자 전원(수당 정보 입력자) — 한 사람당 동의서 장수만큼 페이지
-function payConsentReady(p){
-  return !!(p&&p.consentImgs&&p.consentImgs.length&&p.consentOverlays&&Object.keys(p.consentOverlays).some(k=>(p.consentOverlays[k]||[]).length));
+// [표준 양식 2026-12-04] 공고에 동의서 그림·기입 위치를 따로 넣지 않고 「수당 지급 개인정보 동의서(연맹)」 PDF 만 붙인 공고(새 공고 기본값)도
+//   개인별 동의서가 나오게 — 표준 양식 그림(files/수당지급_개인정보동의서_연맹.png)과 기본 기입 위치를 씁니다. 대회명 칸에는 공고의 대회명이 들어갑니다.
+//   (해운대 11/28·강원 12/12 공고가 이 경우라 [수당 동의서 출력]·[개인별 PDF] 버튼이 아예 안 보였음)
+const PAY_STD={imgs:[location.origin+'/files/수당지급_개인정보동의서_연맹.png'],ovl:{'0':[
+  {f:'comp',x:0.3177,y:0.1738,fs:11,w:0.565},
+  {f:'name',x:0.4031,y:0.2193,fs:13,a:'c'},{f:'rrn',x:0.8016,y:0.2193,fs:12,a:'c'},
+  {f:'bank',x:0.4031,y:0.2553,fs:13,a:'c'},{f:'acct',x:0.8016,y:0.2553,fs:12,a:'c'},
+  {f:'phone',x:0.6024,y:0.2913,fs:13,a:'c'},{f:'addr',x:0.3193,y:0.3205,fs:10,a:'l'},
+  {f:'check',x:0.7652,y:0.4942,fs:14,a:'c'},{f:'check',x:0.7652,y:0.6136,fs:14,a:'c'},
+  {f:'date',x:0.4471,y:0.8365,fs:12,a:'l'},{f:'name',x:0.6756,y:0.8365,fs:12,a:'l'},{f:'sign',x:0.8744,y:0.8445,fs:34,a:'c'}]}};
+function payConsentCfg(p){
+  if(!p)return null;
+  if(p.consentImgs&&p.consentImgs.length&&p.consentOverlays&&Object.keys(p.consentOverlays).some(k=>(p.consentOverlays[k]||[]).length))return {imgs:p.consentImgs,ovl:p.consentOverlays};
+  if(p.consentForm==='pay'&&String(p.consentFormUrl||'').indexOf('수당지급_개인정보동의서_연맹.pdf')>=0)return {imgs:PAY_STD.imgs,ovl:PAY_STD.ovl,std:true};
+  return null;
 }
+function payConsentReady(p){return !!payConsentCfg(p)}
 function pcFmtDate(iso){try{const d=new Date(iso);if(isNaN(d))return String(iso||'').slice(0,10);return d.getFullYear()+'. '+String(d.getMonth()+1).padStart(2,'0')+'. '+String(d.getDate()).padStart(2,'0')+'.'}catch(e){return ''}}
 async function printPayConsent(postId,onlyUid){
-  const p=POSTS.find(x=>x.id===postId);if(!p||!payConsentReady(p))return;
+  const p=POSTS.find(x=>x.id===postId);const PC=payConsentCfg(p);if(!p||!PC)return;
   let apps=(APPS[p.id]||[]).filter(a=>a.payInfo);
   if(onlyUid)apps=apps.filter(a=>a.uid===onlyUid);
   else apps=apps.filter(a=>Object.values(a.status||{}).indexOf('확정')>=0);
@@ -2504,14 +2518,15 @@ async function printPayConsent(postId,onlyUid){
   apps.forEach(a=>{
     const pi=a.payInfo||{},u=um[a.uid]||{};
     const sign=pi.signature||(a.agree&&a.agree.signature)||'';
-    const vals={name:a.name||u.name||'',rrn:pi.rrn||'',phone:a.phone||u.phone||'',addr:u.address||'',bank:pi.bank||u.bank||'',acct:pi.account||u.accountNum||'',holder:u.accountHolder||a.name||'',date:pcFmtDate(pi.at||new Date().toISOString()),sign:''};
-    (p.consentImgs||[]).forEach((img,i)=>{
-      const spans=((p.consentOverlays||{})[String(i)]||[]).map(f=>{
+    const vals={name:a.name||u.name||'',rrn:pi.rrn||'',phone:a.phone||u.phone||'',addr:u.address||'',bank:pi.bank||u.bank||'',acct:pi.account||u.accountNum||'',holder:u.accountHolder||a.name||'',date:pcFmtDate(pi.at||new Date().toISOString()),sign:'',comp:p.competitionName||''};
+    (PC.imgs||[]).forEach((img,i)=>{
+      const spans=((PC.ovl||{})[String(i)]||[]).map(f=>{
+        if(f.f==='comp')return '<span style="position:absolute;left:'+((f.x||0)*100)+'%;top:'+((f.y||0)*100)+'%;width:'+((f.w||0.5)*100)+'%;transform:translateY(-50%);font-size:calc(var(--ovk,1)*'+(f.fs||11)+'px);font-weight:500;color:#111;line-height:1.4;word-break:keep-all;overflow-wrap:break-word">'+esc(vals.comp||'')+'</span>';
         const inner=f.f==='check'?CAREER.checkMark(f.fs||18):f.f==='num'?esc(f.v||''):f.f==='sign'?(sign?'<img src="'+esc(sign)+'" style="height:calc(var(--ovk,1)*'+(f.fs||30)+'px);display:block">':'(서명)'):esc(vals[f.f]||'');
         return '<span style="position:absolute;left:'+((f.x||0)*100)+'%;top:'+((f.y||0)*100)+'%;font-size:calc(var(--ovk,1)*'+(f.fs||14)+'px);font-weight:500;color:#111;white-space:nowrap;line-height:1.3;'+(f.a==='c'?'transform:translate(-50%,-50%);':'')+'">'+inner+'</span>';
       }).join('');
       pages.push('<div style="page-break-after:always;font-family:Malgun Gothic,sans-serif;max-width:680px;margin:0 auto;padding:20px 10px">'
-        +'<div style="font-size:11px;color:#666;margin-bottom:6px">'+esc(p.competitionName||'')+' · '+esc(a.name||'')+' · '+(i+1)+'/'+(p.consentImgs.length)+'</div>'
+        +'<div style="font-size:11px;color:#666;margin-bottom:6px">'+esc(p.competitionName||'')+' · '+esc(a.name||'')+' · '+(i+1)+'/'+(PC.imgs.length)+'</div>'
         +'<div class="ovl-wrap" style="position:relative"><img src="'+esc(img)+'" style="width:100%;display:block;border:1px solid #999">'+spans+'</div></div>');
     });
   });
@@ -2684,11 +2699,13 @@ function _pfDrawPage(bg,ovs,vals,signImg){
       g.drawImage(signImg,cen?x-w/2:x,cen?y-h/2:y,w,h);return}
     const t=f.f==='num'?String(f.v||''):String(vals[f.f]||'');if(!t)return;const fs=k*(f.fs||14);
     g.font='500 '+fs+'px "Malgun Gothic","맑은 고딕",sans-serif';g.textBaseline='middle';g.textAlign=cen?'center':'left';
+    if(f.f==='comp'){const mw=(f.w||0.5)*W,ls=[];let cur='';t.split(' ').forEach(wd=>{const nx=cur?cur+' '+wd:wd;if(cur&&g.measureText(nx).width>mw){ls.push(cur);cur=wd}else cur=nx});if(cur)ls.push(cur);
+      const lh=fs*1.4;g.textAlign='left';ls.forEach((s,i)=>g.fillText(s,x,y-(ls.length-1)*lh/2+i*lh));return}
     g.fillText(t,x,cen?y:y+fs*0.65)});
   return cv;
 }
 async function printPayConsentEach(postId,btn){
-  const p=POSTS.find(x=>x.id===postId);if(!p||!payConsentReady(p))return;
+  const p=POSTS.find(x=>x.id===postId);const PC=payConsentCfg(p);if(!p||!PC)return;
   const JSPDF=(window.jspdf&&window.jspdf.jsPDF)||null;
   if(!JSPDF||typeof JSZip==='undefined'){alert('PDF 라이브러리 로딩 중입니다. 잠시 후 다시 눌러주세요.');return}
   const apps=(APPS[p.id]||[]).filter(a=>a.payInfo&&Object.values(a.status||{}).indexOf('확정')>=0);
@@ -2696,17 +2713,17 @@ async function printPayConsentEach(postId,btn){
   if(!confirm('확정자 '+apps.length+'명의 수당 동의서를 사람마다 PDF 하나씩 만들어 ZIP 한 개로 받습니다.\n(한 번에 인쇄하는 기존 버튼은 그대로입니다)\n계속할까요?'))return;
   try{
     _pfBusy(btn,'양식 불러오는 중…');
-    const bgs=[];for(const src of (p.consentImgs||[]))bgs.push(await _pfImg(src));
+    const bgs=[];for(const src of (PC.imgs||[]))bgs.push(await _pfImg(src));
     const um={};
     await Promise.all([...new Set(apps.map(a=>a.uid))].map(async uid=>{try{const d=await DB.collection('users').doc(uid).get();if(d.exists)um[uid]=d.data()}catch(e){}}));
     const zip=new JSZip(),used={};let n=0;const miss=[];
     for(let i=0;i<apps.length;i++){const a=apps[i];_pfBusy(btn,'만드는 중… '+(i+1)+'/'+apps.length);
       const pi=a.payInfo||{},u=um[a.uid]||{};
       const sign=pi.signature||(a.agree&&a.agree.signature)||'';
-      const vals={name:a.name||u.name||'',rrn:pi.rrn||'',phone:a.phone||u.phone||'',addr:u.address||'',bank:pi.bank||u.bank||'',acct:pi.account||u.accountNum||'',holder:u.accountHolder||a.name||'',date:pcFmtDate(pi.at||new Date().toISOString()),sign:''};
+      const vals={name:a.name||u.name||'',rrn:pi.rrn||'',phone:a.phone||u.phone||'',addr:u.address||'',bank:pi.bank||u.bank||'',acct:pi.account||u.accountNum||'',holder:u.accountHolder||a.name||'',date:pcFmtDate(pi.at||new Date().toISOString()),sign:'',comp:p.competitionName||''};
       let signImg=null;if(sign){try{signImg=await _pfImg(sign)}catch(e){miss.push(a.name||'')}}
       let pdf=null;
-      bgs.forEach((bg,pi2)=>{const cv=_pfDrawPage(bg,(p.consentOverlays||{})[String(pi2)]||[],vals,signImg);
+      bgs.forEach((bg,pi2)=>{const cv=_pfDrawPage(bg,(PC.ovl||{})[String(pi2)]||[],vals,signImg);
         const pw=595.28,ph=pw*cv.height/cv.width;
         if(!pdf)pdf=new JSPDF({unit:'pt',format:[pw,ph],orientation:ph>=pw?'portrait':'landscape'});else pdf.addPage([pw,ph],ph>=pw?'portrait':'landscape');
         pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',0,0,pw,ph)});
