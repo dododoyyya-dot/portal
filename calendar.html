@@ -124,7 +124,7 @@
 <section><div class="wrap">
   <div class="calbar">
     <button class="navbtn" onclick="moveMon(-1)">‹</button>
-    <div class="mon" id="monTitle"></div>
+    <div class="mon" id="monTitle"><!--PRE:monTitle-->2026년 12월<!--/PRE:monTitle--></div>
     <button class="navbtn" onclick="moveMon(1)">›</button>
     <button class="navbtn" style="font-size:12.5px" onclick="goToday()">오늘</button>
     <span style="flex:1"></span>
@@ -134,7 +134,7 @@
   <div class="calgrid" id="calGrid"></div>
   <div class="evlist">
     <h3 class="sub" style="margin-top:30px">이번 달 일정</h3>
-    <div id="monList"><div class="bempty" style="padding:20px;color:#8a919d">불러오는 중…</div></div>
+    <div id="monList"><!--PRE:monList--><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">제3회 강원특별자치도 연맹회장배 얼티미트 대회</span><div class="em evwhere">춘천 송암스포츠타운 에어돔</div></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">2026 유소년구축사업 얼티미트 대회</span><div class="em evwhere">강원 · 춘천 송암스포츠타운 에어돔</div></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">🏆 2026 강원특별자치도 플라잉디스크연맹 회장배 얼티미트 대회</span><div class="em evwhere">강원 · 춘천송암스포츠타움 에어돔 잔디구장</div><a class="evgo" href="competition.html?slot=0djNbNL2eG6a6i5xJ79h">바로가기 →</a></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">🏆 제15회 부산광역시플라잉디스크연맹 회장기 대회</span><div class="em evwhere">부산 · 명지근린공원 축구장</div><a class="evgo" href="competition.html?slot=FYIWscd5xi2UZOatW2ZB">바로가기 →</a></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">🏆 2026 유소년 구축사업 얼티미트 대회(강원권)</span><div class="em evwhere">강원 · 춘천송암스포츠타움 에어돔 잔디구장</div><a class="evgo" href="competition.html?slot=BqH6JBZx1FZwYCaguaDw">바로가기 →</a></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">2026 충청 유소년 구축사업 지원대상 학교 얼티미트 대회</span><div class="em evwhere">대전 · 대전대학교 맥센터</div></div></div><div class="evrow"><div class="ed">12.12</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">🏆 2026년 제1회 밀양 교육장배 학교스포츠클럽 플라잉디스크 대회 개최</span><div class="em evwhere">경남 · 밀양종합운동장보조경기장</div><a class="evgo" href="competition.html?slot=KZzR2uHmITwK5avLiwkR">바로가기 →</a></div></div><div class="evrow"><div class="ed">12.19</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">제2회 전남광주통합특별시플라잉디스크연맹회장배 생활체육 전국플라잉디스크대회</span><div class="em evwhere">광주 · 첨단체육공원 내 운동장</div></div></div><div class="evrow"><div class="ed">12.19</div><div style="flex:1" class="evb"><div class="evtags"><span class="tbadge" style="background:#0f766e">대회</span></div><span class="et">2026유소년구축기반사업 전라지역 권역별대회</span><div class="em evwhere">광주 · 첨단체육공원 내 운동장</div></div></div><!--/PRE:monList--></div>
   </div>
 </div></section>
 
@@ -149,7 +149,7 @@ const AUTH=firebase.auth(),DB=firebase.firestore();
 function xesc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const TYPES={'대회':'#0f766e','자격검정':'#7c3aed','연수':'#b8860b','행사':'#1F4E9C','회의':'#8a919d'};
 let YM=new Date();YM=new Date(YM.getFullYear(),YM.getMonth(),1);
-let EVENTS=[];let COMP_EVENTS=[];let FILTER='';let ME=null,MYU=null,CAN_EDIT=false,EDIT_ID=null;
+let EVENTS=[];let EV_READY=false;let COMP_EVENTS=[];let FILTER='';let ME=null,MYU=null,CAN_EDIT=false,EDIT_ID=null;
 AUTH.onAuthStateChanged(async u=>{
   ME=u;
   if(u){
@@ -168,7 +168,7 @@ async function loadEvents(){
     const snap=await DB.collection('events').orderBy('start').limit(500).get();
     EVENTS=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
   }catch(e){EVENTS=[]}
-  render();
+  EV_READY=true;render();
   // [개별 페이지] calendar.html?id=일정ID 로 들어오면 그 달로 이동해 일정 상세를 바로 엽니다 (홈 다가오는 대회·일정 카드에서 연결)
   try{const _id=new URLSearchParams(location.search).get('id');if(_id){const _e=EVENTS.find(x=>x.id===_id);if(_e){const _d=new Date(String(_e.start||'').slice(0,7)+'-01T00:00:00');if(!isNaN(_d)){YM=_d;render()}viewEv(_id)}}}catch(e){}
 }
@@ -206,7 +206,8 @@ function render(){
   const ms=ymd(new Date(YM.getFullYear(),YM.getMonth(),1));
   const me2=ymd(new Date(YM.getFullYear(),YM.getMonth()+1,0));
   const monEvs=evs.filter(e=>(e.start||'')<=me2&&(e.end||e.start||'')>=ms).sort((a,b)=>String(a.start).localeCompare(String(b.start)));
-  document.getElementById('monList').innerHTML=!monEvs.length
+  // [미리 넣기 2026-12-04] tools/prerender.py 가 넣어 둔 이번 달 일정이 있으면, 일정을 다 읽기 전에는 그대로 둠(「일정이 없습니다」로 잠깐 바뀌는 깜빡임 방지)
+  if(EV_READY||!document.querySelector('#monList .evrow'))document.getElementById('monList').innerHTML=!monEvs.length
     ?'<div class="bempty" style="padding:20px;color:#8a919d">이번 달 등록된 일정이 없습니다.</div>'
     :monEvs.map(e=>{
       // [겸직] 대표 등급이 아니어도 roles[] 에 admin 이 있으면 관리자로 봅니다
