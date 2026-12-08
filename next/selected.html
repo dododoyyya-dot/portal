@@ -192,8 +192,8 @@ async function load(){
 }
 function deny(t){document.getElementById('pgBody').style.display='none';const d=document.getElementById('pgDeny');d.style.display='block';d.innerHTML=t}
 function filtered(){const q=ST.q.trim().toLowerCase();return ROWS.filter(r=>(!ST.region||r.region===ST.region)&&(!ST.sido||r.sido===ST.sido)&&(!ST.type||r.type===ST.type)&&(!ST.status||r.status===ST.status)&&(!q||[r.school,r.city,r.assigned,r.teacher,r.code].join(' ').toLowerCase().indexOf(q)>=0))}
-function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render()}
-function render(){
+function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render(k==='q')}   // [2026-12-08] 검색어를 넣는 중에는 조건 줄(검색 칸)을 다시 만들지 않음 — 다시 만들면 한글 입력이 한 글자마다 끊김
+function render(keepBar){
   const list=filtered();const uniq=new Set(list.map(r=>r.school+'|'+r.sido)).size;const asg=list.filter(r=>r.status==='배정완료').length;
   const tiles=[['선정교 (중복 제외)',uniq,'학교 수'],['선정 건',list.length,'학교 × 유형'],['학교체육',list.filter(r=>r.type==='학교체육').length,'건'],['방과후·늘봄',list.filter(r=>r.type==='방과후·늘봄').length,'건']];
   if(ADMIN||isRegionDoc(MY))tiles.push(['배정 완료',asg,'건'],['미배정',list.length-asg,'건']);
@@ -202,7 +202,7 @@ function render(){
   document.getElementById('selViews').innerHTML=V.map(v=>'<button class="pg-view'+(ST.view===v[0]?' on':'')+'" onclick="setV(\'view\',\''+v[0]+'\')">'+v[1]+'</button>').join('');
   const regs=REGIONS.filter(r=>ROWS.some(x=>x.region===r)).concat(ROWS.some(x=>REGIONS.indexOf(x.region)<0)?['미분류']:[]);
   const sidos=[...new Set(ROWS.filter(r=>!ST.region||r.region===ST.region).map(r=>r.sido).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
-  document.getElementById('selBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
+  if(!keepBar)document.getElementById('selBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
     +'<select onchange="setV(\'region\',this.value)">'+opt(regs,ST.region,'권역 전체')+'</select>'
     +'<select onchange="setV(\'sido\',this.value)">'+opt(sidos,ST.sido,'시도 전체')+'</select>'
     +'<select onchange="setV(\'type\',this.value)">'+opt(['학교체육','방과후·늘봄'],ST.type,'유형 전체')+'</select>'

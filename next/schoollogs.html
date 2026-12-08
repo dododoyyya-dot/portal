@@ -218,15 +218,15 @@ function progOf(a){return a.done>=24?'완료':(a.n?'진행':'미시작')}
 function filtered(){const q=ST.q.trim().toLowerCase();return APPS.filter(a=>(!ST.region||a.region===ST.region)&&(!ST.sido||a.sido===ST.sido)&&(!ST.type||a.type===ST.type)&&(!ST.prog||progOf(a)===ST.prog)
   &&(!ST.conf||(ST.conf==='unconf'?a.conf<a.n:ST.conf==='fix'?a.fix>0:a.conf===a.n&&a.n>0))&&(!q||[a.school,a.city,a.instructor,a.teacher].join(' ').toLowerCase().indexOf(q)>=0))
   .sort((x,y)=>ST.sort==='recent'?String(y.last).localeCompare(String(x.last))||y.n-x.n:ST.sort==='prog'?y.done-x.done||x.school.localeCompare(y.school,'ko'):ST.sort==='low'?x.done-y.done||x.school.localeCompare(y.school,'ko'):(REGIONS.indexOf(x.region)+1||99)-(REGIONS.indexOf(y.region)+1||99)||x.sido.localeCompare(y.sido,'ko')||x.school.localeCompare(y.school,'ko'))}
-function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render()}
-function render(){
+function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render(k==='q')}   // [2026-12-08] 검색어를 넣는 중에는 조건 줄(검색 칸)을 다시 만들지 않음 — 다시 만들면 한글 입력이 한 글자마다 끊김
+function render(keepBar){
   const list=filtered();const T={school:list.length,started:list.filter(a=>a.n).length,done:list.filter(a=>a.done>=24).length,logs:list.reduce((n,a)=>n+a.n,0),conf:list.reduce((n,a)=>n+a.conf,0),fix:list.reduce((n,a)=>n+a.fix,0),photos:list.reduce((n,a)=>n+a.photos,0)};
   document.getElementById('lgTiles').innerHTML=[['학교',T.school,'건(학교 × 유형)'],['강습 시작',T.started,'일지 1회 이상'],['24회 완료',T.done,'학교'],['일지',T.logs,'회차 합계'],['교사 확인',T.conf+' / '+T.logs,'회차'],['정정 요청',T.fix,'회차'],['활동 사진',T.photos,'장']].map(t=>'<div class="pg-tile"><i>'+t[0]+'</i><b>'+t[1]+'</b><small>'+t[2]+'</small></div>').join('');
   const V=[['school','🏫 학교별'],['region','🗺 지역별 보기 (권역 › 시도)'],['table','📊 현황표']];
   document.getElementById('lgViews').innerHTML=V.map(v=>'<button class="pg-view'+(ST.view===v[0]?' on':'')+'" onclick="setV(\'view\',\''+v[0]+'\')">'+v[1]+'</button>').join('');
   const regs=REGIONS.filter(r=>APPS.some(x=>x.region===r)).concat(APPS.some(x=>REGIONS.indexOf(x.region)<0)?['미분류']:[]);
   const sidos=[...new Set(APPS.filter(r=>!ST.region||r.region===ST.region).map(r=>r.sido).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
-  document.getElementById('lgBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
+  if(!keepBar)document.getElementById('lgBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
     +'<select onchange="setV(\'region\',this.value)">'+opt(regs,ST.region,'권역 전체')+'</select><select onchange="setV(\'sido\',this.value)">'+opt(sidos,ST.sido,'시도 전체')+'</select>'
     +'<select onchange="setV(\'type\',this.value)">'+opt(['학교체육','방과후·늘봄'],ST.type,'유형 전체')+'</select><select onchange="setV(\'prog\',this.value)">'+opt(['미시작','진행','완료'],ST.prog,'진행 전체')+'</select>'
     +'<select onchange="setV(\'conf\',this.value)"><option value="">교사 확인 전체</option><option value="unconf"'+(ST.conf==='unconf'?' selected':'')+'>미확인 회차 있음</option><option value="fix"'+(ST.conf==='fix'?' selected':'')+'>정정 요청 있음</option><option value="all"'+(ST.conf==='all'?' selected':'')+'>전부 확인됨</option></select>'
