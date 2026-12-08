@@ -242,8 +242,8 @@ function filtered(){const q=ST.q.trim().toLowerCase(),g=goalN();return APPS.filt
     (REGIONS.indexOf(x.region)+1||99)-(REGIONS.indexOf(y.region)+1||99)||x.sido.localeCompare(y.sido,'ko')||x.type.localeCompare(y.type,'ko')||x.school.localeCompare(y.school,'ko'))}
 function teachersOf(list){const m={};list.forEach(a=>{if(!a.teacher)return;const k=a.teacher+'|'+digits(a.tPhone);const t=m[k]=m[k]||{name:a.teacher,phone:a.tPhone,email:a.tEmail,member:false,schools:[],sido:a.sido};t.member=t.member||a.tMember;if(!t.email&&a.tEmail)t.email=a.tEmail;t.schools.push(a)});return Object.values(m).sort((x,y)=>x.sido.localeCompare(y.sido,'ko')||x.name.localeCompare(y.name,'ko'))}
 function instructorsOf(list){const m={};list.forEach(a=>{const k=a.insUid||a.instructor;if(!k)return;const t=m[k]=m[k]||{name:a.instructor,phone:a.insPhone,email:a.insEmail,schools:[],self:false};t.self=t.self||a.selfTeach;if(!t.phone&&a.insPhone)t.phone=a.insPhone;t.schools.push(a)});return Object.values(m).sort((x,y)=>y.schools.length-x.schools.length||x.name.localeCompare(y.name,'ko'))}
-function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render()}
-function render(){
+function setV(k,v){ST[k]=v;if(k==='region')ST.sido='';render(k==='q')}   // [2026-12-08] 검색어를 넣는 중에는 조건 줄(검색 칸)을 다시 만들지 않음 — 다시 만들면 한글 입력이 한 글자마다 끊김
+function render(keepBar){
   const list=filtered(),T=teachersOf(list),I=instructorsOf(list);window.__PAY_INS=I;
   document.getElementById('cpTiles').innerHTML=[['강습 완료 학교',list.length,'건 (학교 × 유형)'],['담당 선생님',T.length,'명 · 회원 '+T.filter(t=>t.member).length],['강사(지도자)',I.length,'명'],['수업 회차',list.reduce((n,a)=>n+a.done,0),'회'],['참여 연인원',list.reduce((n,a)=>n+a.ppl,0).toLocaleString(),'명'],['교사 확인',list.reduce((n,a)=>n+a.conf,0)+' / '+list.reduce((n,a)=>n+a.n,0),'회차'],['수당 지급 완료',list.filter(a=>PAID[a.id]).length+' / '+list.length,'건']]
     .map(t=>'<div class="pg-tile"><i>'+t[0]+'</i><b>'+t[1]+'</b><small>'+t[2]+'</small></div>').join('');
@@ -252,7 +252,7 @@ function render(){
   const base=APPS.filter(a=>a.done>=goalN());
   const regs=REGIONS.filter(r=>base.some(x=>x.region===r)).concat(base.some(x=>REGIONS.indexOf(x.region)<0)?['미분류']:[]);
   const sidos=[...new Set(base.filter(r=>!ST.region||r.region===ST.region).map(r=>r.sido).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ko'));
-  document.getElementById('cpBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
+  if(!keepBar)document.getElementById('cpBar').innerHTML='<b style="font-size:13px">🔎 보기 조건</b>'
     +'<select onchange="setV(\'goal\',this.value)" title="일지 회차(중복 제외) 기준">'+[['24','24회 완료'],['20','20회 이상'],['12','12회 이상'],['1','강습 시작한 학교 전체']].map(o=>'<option value="'+o[0]+'"'+(ST.goal===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'
     +'<select onchange="setV(\'region\',this.value)">'+opt(regs,ST.region,'권역 전체')+'</select><select onchange="setV(\'sido\',this.value)">'+opt(sidos,ST.sido,'시도 전체')+'</select>'
     +'<select onchange="setV(\'type\',this.value)">'+opt(['학교체육','방과후·늘봄'],ST.type,'유형 전체')+'</select>'
