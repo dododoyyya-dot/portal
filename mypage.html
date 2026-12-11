@@ -2359,8 +2359,10 @@ async function payDocsNotice(school,sess,opt){try{
   const d=MYD||{};const hasRrn=String(pv.rrn||'').replace(/[^0-9]/g,'').length===13;
   // [2026-12-11] 사무국 보완 요청(privateInfo.payFix) — 있으면 회차와 상관없이 마이페이지를 열 때 보여 줍니다
   const fix=(pv.payFix&&!pv.payFix.done&&(pv.payFix.items||[]).length)?pv.payFix:null;
+  // [2026-12-11] 담당교사 확인(서명) — 이 학교 일지 중 아직 확인받지 못한 회차 수. 24회를 마쳤는데 남아 있으면 마이페이지를 열 때마다 안내합니다
+  const tcLogs=opt.appId?(MYLOGS||[]).filter(l=>l.appId===opt.appId):[];const tcMiss=tcLogs.filter(l=>!l.teacherConfirm).length;
   if(opt.onlyIfNoRrn&&hasRrn&&!fix)return;
-  if(opt.auto&&!(fix||(opt.has24&&!hasRrn)))return;
+  if(opt.auto&&!(fix||(opt.has24&&(!hasRrn||tcMiss>0))))return;
   const fixHint=t=>/교사\s*확인/.test(t)?'[수업 보고]의 학교 묶음에서 「📱 교사 확인 요청」을 눌러 담당 선생님께 확인 링크를 보내 주세요.':/서명/.test(t)?'[내 정보] › 「서명·도장 이미지」에서 서명을 등록해 주세요.':/주민/.test(t)?'아래 칸에 입력해 주세요.':/자격/.test(t)?'[내 정보]에서 자격증 사본을 올리거나, 「기존 자격증 연결」로 연맹 지도자 자격을 연결해 주세요.':/계좌|통장/.test(t)?'[내 정보] › 「수당 지급 계좌」에서 등록해 주세요.':'';
   const fixAt=(()=>{try{const t=fix&&fix.at&&fix.at.toDate?fix.at.toDate():null;return t?(t.getMonth()+1)+'/'+t.getDate():''}catch(e){return ''}})();
   const fixHtml=fix?'<div style="background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:12px 14px;margin:0 0 12px"><b style="font-size:13.5px;color:#9a3412">📨 사무국에서 보완을 요청했습니다'+(fixAt?' ('+fixAt+')':'')+'</b><div style="font-size:12px;color:#7c2d12;margin-top:2px">수당 이체 전에 아래를 먼저 해 주세요.</div>'
@@ -2368,13 +2370,16 @@ async function payDocsNotice(school,sess,opt){try{
   if(fix&&!fix.seenAt){try{DB.collection('privateInfo').doc(uid).set({payFix:{seenAt:firebase.firestore.FieldValue.serverTimestamp()}},{merge:true}).catch(()=>{})}catch(e){}}
   const qualOk=await payQualOk(d,uid);
   const it=[['수당 지급 계좌 (본인 명의)',!!(d.bank&&d.accountNum)],['통장 사본',!!pv.bankbookDoc],['주민등록번호 (원천징수 신고용)',hasRrn,'rrn'],['서명 등록',!!d.signatureImg],['자격 확인 (자격증 사본 또는 연맹 자격)',qualOk]];
+  if(tcLogs.length)it.unshift(['담당교사 확인 ('+(tcLogs.length-tcMiss)+'/'+tcLogs.length+'회차)',tcMiss===0,'tc']);
+  const tcHtml=tcMiss?'<div style="margin-top:12px;background:#fef2f2;border:1.5px solid #fecaca;border-radius:12px;padding:12px 14px"><b style="font-size:13px;color:#991b1b">담당교사 확인이 '+tcMiss+'회차 남았습니다</b><div style="font-size:12px;color:#7f1d1d;line-height:1.6;margin:3px 0 8px">전 회차에 담당 선생님 확인(서명)이 있어야 수당을 이체할 수 있습니다. 아래 버튼으로 확인 링크·QR을 열어 담당 선생님께 보내 주세요. 선생님은 로그인 없이 휴대폰에서 한 번에 확인합니다.</div><button type="button" style="'+'border:none;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer;font-family:inherit;font-size:13px;background:#153A77;color:#fff" onclick="payTcGo(\''+opt.appId+'\')">📱 교사 확인 요청 (미확인 '+tcMiss+'회차)</button></div>':'';
   const miss=it.filter(x=>!x[1]).length;const old=document.getElementById('payDocsModal');if(old)old.remove();
   const btn='border:none;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer;font-family:inherit;font-size:13.5px';
   const m=document.createElement('div');m.id='payDocsModal';m.style.cssText='position:fixed;inset:0;background:rgba(17,17,20,.55);z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px';
   m.innerHTML='<div style="background:#fff;border-radius:18px;max-width:480px;width:100%;padding:22px"><b style="font-size:17px">'+((opt.auto&&!opt.has24)?'수당 이체 전에 확인해 주세요':esc(school||'')+' '+esc(sess)+'회차까지 마쳤습니다')+'</b>'
     +'<div style="font-size:13.5px;color:#374151;line-height:1.7;margin:8px 0 12px">수당 지급에 필요한 서류를 확인해 주세요. '+(miss?'<b style="color:#C41E2F">아직 '+miss+'가지가 없습니다.</b>':'<b style="color:#0f766e">모두 등록돼 있습니다.</b>')+'</div>'
     +fixHtml
-    +it.map(x=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #eef0f4;font-size:13.5px"><span>'+esc(x[0])+'</span><b'+(x[2]?' id="pdn_'+x[2]+'"':'')+' style="white-space:nowrap;color:'+(x[1]?'#0f766e':'#C41E2F')+'">'+(x[1]?'✓ 등록됨':(x[2]==='rrn'?'아래에 입력해 주세요':'올려 주세요'))+'</b></div>').join('')
+    +it.map(x=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:9px 2px;border-bottom:1px solid #eef0f4;font-size:13.5px"><span>'+esc(x[0])+'</span><b'+(x[2]?' id="pdn_'+x[2]+'"':'')+' style="white-space:nowrap;color:'+(x[1]?'#0f766e':'#C41E2F')+'">'+(x[1]?(x[2]==='tc'?'✓ 전 회차 확인':'✓ 등록됨'):(x[2]==='rrn'?'아래에 입력해 주세요':x[2]==='tc'?'미확인 '+tcMiss+'회차':'올려 주세요'))+'</b></div>').join('')
+    +tcHtml
     +(hasRrn?'':'<div id="pdnRrnBox" style="margin-top:12px;background:#f6f9f7;border:1.5px solid #cfe3d8;border-radius:12px;padding:12px 14px"><label style="font-size:12.5px;font-weight:800">주민등록번호 입력 <span style="font-weight:600;color:#6b7280;font-size:11.5px">— 수당 원천징수 신고에만 씁니다</span></label>'
       +'<div style="display:flex;gap:8px;margin-top:6px"><input id="pdnRrn" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000000-0000000" style="flex:1;min-width:0;padding:9px 12px;border:1.5px solid #d5dbe5;border-radius:9px;font-family:inherit;font-size:14px"><button type="button" style="'+btn+';background:#0f766e;color:#fff;white-space:nowrap" onclick="payRrnSave(this)">저장</button></div>'
       +'<div id="pdnRrnMsg" style="font-size:11.5px;color:#6b7280;margin-top:5px">🔒 일반 회원정보와 따로 저장되며, 본인과 중앙 사무국만 볼 수 있습니다.</div></div>')
@@ -2400,12 +2405,16 @@ async function payRrnSave(btn){
 // 이미 24회차를 마친 학교가 있는데 주민등록번호가 없는 분에게만, 마이페이지를 열 때 한 번 안내
 function payRrnRemind(logs){
   if(window.__payRrnAsked)return;
-  const g={};(logs||[]).forEach(l=>{if(!l.appId)return;(g[l.appId]=g[l.appId]||{school:l.school,n:0}).n++});
-  const all=Object.keys(g).map(k=>g[k]).sort((a,b)=>b.n-a.n);const done=all.filter(x=>x.n>=24)[0];
+  const g={};(logs||[]).forEach(l=>{if(!l.appId)return;const x=(g[l.appId]=g[l.appId]||{appId:l.appId,school:l.school,n:0,u:0});x.n++;if(!l.teacherConfirm)x.u++});
+  const all=Object.keys(g).map(k=>g[k]).sort((a,b)=>b.n-a.n);const done=all.filter(x=>x.n>=24).sort((a,b)=>(b.u>0)-(a.u>0)||b.n-a.n)[0];
   window.__payRrnAsked=1;
   const pick=done||all[0]||{school:'',n:0};
-  payDocsNotice(pick.school,pick.n,{auto:true,has24:!!done});   // [2026-12-11] 사무국 보완 요청이 있으면 24회 전이라도 안내
+  payDocsNotice(pick.school,pick.n,{auto:true,has24:!!done,appId:pick.appId||''});   // [2026-12-11] 사무국 보완 요청이 있으면 24회 전이라도 안내
 }
+function payTcGo(appId){const m=document.getElementById('payDocsModal');if(m)m.remove();try{reqConfirmBatch(appId)}catch(e){alert('[수업 보고]의 학교 묶음에서 「📱 교사 확인 요청」을 눌러 주세요.')}}
+// 일지 목록 학교 묶음 위 — 24회차를 마쳤는데 담당교사 확인이 남은 경우 빨간 줄
+function lgTcWarn(appId,n,pend){if(n<24||!pend)return '';
+  return '<div style="font-size:12.5px;color:#991b1b;background:#fef2f2;border:1.5px solid #fecaca;border-radius:10px;padding:8px 12px;margin:0 0 8px;line-height:1.6"><b>⚠ 24회차를 마쳤지만 담당교사 확인이 '+pend+'회차 남았습니다.</b> 전 회차 확인이 끝나야 수당을 이체할 수 있습니다 — <a href="javascript:void 0" onclick="reqConfirmBatch(\''+appId+'\')" style="font-weight:800;color:#153A77">📱 교사 확인 요청</a></div>'}
 function payDocsGo(){const m=document.getElementById('payDocsModal');if(m)m.remove();try{showMyTab('Profile')}catch(e){}try{pfExpand()}catch(e){}setTimeout(()=>{const b=document.getElementById('bankInfoBox');if(b)b.scrollIntoView({block:'center'})},250)}
 // ── [2026-12-02] 고효율 사진 형식(HEIC) 변환 ──
 //   크롬·엣지·안드로이드는 HEIC 를 못 읽어 아래 imgShrink0 이 원본을 그대로 돌려줬고, 그 파일이 .jpg 이름으로 올라가 깨져 보였음(서울평화초 7~12회차 6장).
@@ -2733,7 +2742,7 @@ async function submitLog(){
     [1,2,3,4].forEach(i=>{document.getElementById('lgChk'+i).checked=false;});
     if(+sess>=24)window.__payRrnAsked=1;   // 아래 24회차 안내와 겹치지 않게
     await loadMyLogs();
-    if(+sess>=24){try{payDocsNotice(a.school,sess)}catch(e){}}   // [2026-11-20] 24회차까지 마치면 수당 지급 서류(통장 사본 등) 안내
+    if(+sess>=24){try{payDocsNotice(a.school,sess,{appId:appId})}catch(e){}}   // [2026-11-20] 24회차까지 마치면 수당 지급 서류(통장 사본 등) 안내
     if(!selfTc&&((window.PENDING_BY_SCHOOL||{})[appId]||{ids:[]}).ids.length){   // [2026-10-29] 제출 직후 담당교사 확인 요청 바로가기
       const bt=document.createElement('button');bt.className='btn-sub';bt.style.cssText='background:#153A77;margin-left:8px;padding:5px 12px;font-size:12.5px';
       bt.textContent='📱 지금 담당교사 확인 요청 (QR·링크)';bt.onclick=function(){reqConfirmBatch(appId)};m.appendChild(bt);
@@ -3766,8 +3775,8 @@ async function loadMyLogs(){
     const snap=await DB.collection('sessionLogs').where('uid','==',AUTH.currentUser.uid).get();
     const logs=snap.docs.map(d=>Object.assign({_id:d.id},d.data()));
     MYLOGS=logs;   // 수정(editLog)에서 참조
-    try{payRrnRemind(logs)}catch(e){}   // [2026-12-07] 24회차를 마쳤는데 주민등록번호가 없는 분에게만 한 번 안내
     try{const nSelf=await selfConfirmFill(logs);if(nSelf){const lm=document.getElementById('lgMsg');if(lm&&!lm.textContent){lm.textContent='본인 지도 '+nSelf+'회차의 담당교사 확인란에 본인 서명을 기입했습니다.';lm.className='msg ok'}}}catch(e){}   // [본인 지도]
+    try{payRrnRemind(logs)}catch(e){}   // [2026-12-07] 수당 서류 안내(주민등록번호·보완 요청·담당교사 확인) — 본인 지도 자동 확인 뒤에 부름
     // [일지 삭제] 내가 삭제한 회차 기록 — 규칙 v35 게시 전이면 조용히 빈 목록
     try{const as=await DB.collection('sessionLogArchive').where('uid','==',AUTH.currentUser.uid).get();MYLOGARCH=as.docs.map(d=>Object.assign({_id:d.id},d.data()))}catch(e){MYLOGARCH=[]}
     // 다음 회차 자동 제안
@@ -3793,7 +3802,7 @@ async function loadMyLogs(){
         +(g.logs.length>1?'<button class="btn-sub" style="background:#fff;color:#153A77;border:1.5px solid #b9cdec" title="빈 회차 당기기 · 수업일 순으로 다시 매기기 — 담당교사 확인은 유지됩니다" onclick="openRenumber(\''+appId+'\')">🔢 회차 정리</button>':'')
         +'<button class="btn-sub" style="background:#16181d" title="표지·요약 통계·회차별 사진 기록·확인란이 담긴 운영일지를 PDF로 저장합니다" onclick="myLogbook(\''+appId+'\')">🖨 운영일지 PDF</button></span>'
         +'</div>'
-        +lgIssueHtml(appId,g.logs)
+        +lgIssueHtml(appId,g.logs)+lgTcWarn(appId,g.logs.length,pend.length)
         +'<div class="lgcards">'+g.logs.map(lgCardHtml).join('')+'</div>'
         +myArchBlock(appId)
         +'</div>';
