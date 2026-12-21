@@ -20,7 +20,7 @@ function payInsUid(t){return ((t&&t.schools&&t.schools[0])||{}).insUid||''}
 function payConsentFill(){var I=window.__PAY_INS||[];I.forEach(function(t,i){var uid=payInsUid(t),el=document.getElementById('psc'+i);if(!el)return;if(!uid){el.textContent='';return}
   var show=function(){var c=PAYC[uid];el.innerHTML='<span style="font-weight:700;color:'+(c?'#0f766e':'#8a919d')+'">'+(c?'서명 동의 '+esc(c.date)+' '+esc(c.how):'서명 동의 기록 없음')+'</span> <a href="#" onclick="payConsentOpen('+i+');return false" style="color:#153A77;font-weight:800;white-space:nowrap">'+(c?'고치기':'적기')+'</a>'+payFixLine(i,uid)};
   if(uid in PAYC){show();return}
-  el.textContent='…';DB.collection('privateInfo').doc(uid).get().then(function(d){var pv=d.exists?(d.data()||{}):{};PAYC[uid]=pv.paySignConsent||null;PAYF[uid]=pv.payFix||null;show()}).catch(function(){el.textContent=''})})}
+  el.textContent='…';DB.collection('privateInfo').doc(uid).get().then(function(d){var pv=d.exists?(d.data()||{}):{};PAYC[uid]=pv.paySignConsent||null;PAYF[uid]=pv.payFix||null;show();payFixAuto(t,uid,pv).then(function(ch){if(ch)show()}).catch(function(){})}).catch(function(){el.textContent=''})})}
 function payConsentOpen(i){var t=(window.__PAY_INS||[])[i];if(!t)return;var uid=payInsUid(t);
   if(!(typeof MY!=='undefined'&&MY&&isAdminDoc(MY))){alert('중앙 사무국(중앙 관리자)만 적을 수 있습니다.');return}
   if(!uid){alert('회원에 연결되지 않은 지도자라 적을 수 없습니다.');return}
@@ -53,9 +53,30 @@ var PAYF={};
 function payFixMD(t){try{var d=t&&t.toDate?t.toDate():(t?new Date(t):null);if(!d||isNaN(d))return '';return (d.getMonth()+1)+'/'+d.getDate()}catch(e){return ''}}
 function payFixLine(i,uid){var f=PAYF[uid],a=function(t){return ' <a href="#" onclick="payFixOpen('+i+');return false" style="color:#153A77;font-weight:800;white-space:nowrap">'+t+'</a>'};
   if(!f||!(f.items||[]).length)return '<div>'+a('📨 보완 요청')+'</div>';
-  if(f.done)return '<div><span style="font-weight:700;color:#0f766e">보완 완료 '+esc(payFixMD(f.doneAt))+'</span>'+a('다시 요청')+'</div>';
-  return '<div><span style="font-weight:800;color:#C41E2F">보완 요청 '+esc(payFixMD(f.at))+' · '+f.items.length+'가지</span> <span style="color:'+(f.seenAt?'#0f766e':'#8a919d')+'">'+(f.seenAt?'본인 확인 '+esc(payFixMD(f.seenAt)):'아직 안 봄')+'</span>'+a('고치기')+'</div>'}
+  if(f.done)return '<div><span style="font-weight:700;color:#0f766e">보완 완료 '+esc(payFixMD(f.doneAt))+(f.auto?' (자동 확인)':'')+'</span>'+a('다시 요청')+'</div>';
+  return '<div><span style="font-weight:800;color:#C41E2F">보완 요청 '+esc(payFixMD(f.at))+' · '+f.items.length+'가지'+((PAYFL[uid]!=null&&PAYFL[uid]<f.items.length)?' 중 '+PAYFL[uid]+'가지 남음':'')+'</span> <span style="color:'+(f.seenAt?'#0f766e':'#8a919d')+'">'+(f.seenAt?'본인 확인 '+esc(payFixMD(f.seenAt)):'아직 안 봄')+'</span>'+a('고치기')+'</div>'}
 function payFixText(name,items){return (name||'')+' 선생님, 안녕하세요. 대한민국플라잉디스크연맹 사무국입니다.\n강습 수당 이체 전에 아래 사항을 보완해 주세요.\n'+items.map(function(x){return '· '+x}).join('\n')+'\n연맹 홈페이지(대한민국플라잉디스크연맹.com) 로그인 → 마이페이지를 열면 안내창이 뜹니다. 보완이 끝나면 바로 이체해 드리겠습니다.'}
+// ── [2026-12-21] 보완 요청 자동 정리 — 보낸 항목 중 자동 문구(담당교사 확인·등록 서명·주민등록번호·계좌·통장 사본·자격)를 지금 자료로 다시 확인합니다.
+//   전부 해결됐으면 [보완 완료로 표시]를 누르지 않아도 완료로 적습니다(payFix.auto=true). 사무국이 직접 쓴 다른 문구가 하나라도 있으면 그대로 둡니다.
+//   마이페이지(mypage.html payFixCheck)도 같은 기준으로 본인이 열 때 정리합니다 — 문구 기준을 바꾸면 두 곳을 함께 고칩니다.
+var PAYFL={};
+async function payFixAuto(t,uid,pv){var f=pv&&pv.payFix;if(!f||f.done||!(f.items||[]).length)return false;
+  var u=USERS[uid]||{},lic=null,docOk=!!(u.natCertDoc||(u.qualDocs||[]).length||u.certDoc===true);
+  var lics=async function(){if(lic)return lic;try{var q=await DB.collection('licenses').where('uid','==',uid).get();lic=q.docs.map(function(d){return d.data()||{}}).filter(function(l){return l.status!=='이관'&&l.status!=='승급'})}catch(e){lic=[]}return lic};
+  var left=0;
+  for(var k=0;k<f.items.length;k++){var x=String(f.items[k]||'').trim(),r=null;
+    if(/^담당\s*교사\s*확인/.test(x)){var S=(t.schools||[]).filter(function(a){return a.school&&x.indexOf(a.school)>=0&&(!a.type||x.indexOf(a.type)>=0)});if(!S.length)S=(t.schools||[]).filter(function(a){return a.school&&x.indexOf(a.school)>=0});if(!S.length)S=t.schools||[];r=!!S.length&&S.every(function(a){return a.n>0&&a.conf>=a.n})}
+    else if(/^(등록\s*)?서명\s*(이\s*)?(없|미등록)/.test(x))r=!!(u.signatureImg||pv.paySignConsent);
+    else if(/^주민등록번호/.test(x))r=digits(pv.rrn).length===13;
+    else if(/^통장\s*사본/.test(x))r=!!pv.bankbookDoc;
+    else if(/^(수당\s*지급\s*)?계좌/.test(x))r=!!(u.bank&&u.accountNum);
+    else if(/^자격\s*대장에\s*심판\s*자격만|^지도자\s*자격/.test(x))r=docOk||(await lics()).some(function(l){return /지도/.test(String(l.type||''))});
+    else if(/^자격\s*(서류|증|증\s*사본)?\s*(이\s*)?(없|미등록)/.test(x))r=docOk||(await lics()).some(function(l){return /지도/.test(String(l.type||''))});   // 심판 자격만 연결된 경우는 해결로 보지 않음
+    if(r!==true)left++}
+  PAYFL[uid]=left;if(left>0)return left<f.items.length;
+  if(!(typeof MY!=='undefined'&&MY&&isAdminDoc(MY)))return false;
+  await DB.collection('privateInfo').doc(uid).set({payFix:{done:true,doneAt:firebase.firestore.FieldValue.serverTimestamp(),doneBy:'자동 확인(사무국 화면)',auto:true}},{merge:true});
+  PAYF[uid]=Object.assign({},f,{done:true,doneAt:new Date(),auto:true});return true}
 async function payFixSuggest(t,uid){var u=USERS[uid]||{},out=[];
   (t.schools||[]).forEach(function(a){if(a.n&&a.conf<a.n)out.push('담당교사 확인 '+a.conf+'/'+a.n+'회 ('+a.school+' '+a.type+')')});
   var pv={};try{var pd=await DB.collection('privateInfo').doc(uid).get();pv=pd.exists?(pd.data()||{}):{}}catch(e){}
@@ -89,10 +110,10 @@ async function payFixSave(i,mode){var t=(window.__PAY_INS||[])[i];if(!t)return;v
   var msg=document.getElementById('pfxMsg'),ref=DB.collection('privateInfo').doc(uid),ts=firebase.firestore.FieldValue.serverTimestamp(),who={byUid:(typeof ME!=='undefined'&&ME&&ME.uid)||'',byName:MY.name||''};
   try{
     if(mode==='del'){if(!confirm('이 보완 요청을 지울까요? 지도자 안내창에서도 사라집니다.'))return;await ref.set({payFix:firebase.firestore.FieldValue.delete()},{merge:true});PAYF[uid]=null}
-    else if(mode==='done'){await ref.set({payFix:{done:true,doneAt:ts,doneBy:who.byName}},{merge:true});PAYF[uid]=Object.assign({},PAYF[uid]||{},{done:true,doneAt:new Date()})}
+    else if(mode==='done'){await ref.set({payFix:{done:true,doneAt:ts,doneBy:who.byName,auto:false}},{merge:true});PAYF[uid]=Object.assign({},PAYF[uid]||{},{done:true,doneAt:new Date(),auto:false})}
     else{var items=payFixItems();if(!items.length){if(msg){msg.style.color='#C41E2F';msg.textContent='보완할 것을 한 줄 이상 적어 주세요.'}return}
       var rec={items:items,at:ts,byUid:who.byUid,byName:who.byName,done:false,name:t.name||''};
-      await ref.set({payFix:rec},{mergeFields:['payFix']});PAYF[uid]={items:items,at:new Date(),byName:who.byName,done:false}}
+      await ref.set({payFix:rec},{mergeFields:['payFix']});PAYF[uid]={items:items,at:new Date(),byName:who.byName,done:false};delete PAYFL[uid]}
     var m=document.getElementById('pfxModal');if(m)m.remove();payConsentFill();
   }catch(e){if(msg){msg.style.color='#C41E2F';msg.textContent='저장하지 못했습니다: '+(e.code||e.message||e)}}}
 // ── 운영일지 보고서(홈페이지 양식 · logbook.js) — 수당 서류와 함께 엽니다. 창은 클릭 직후에 열어야 팝업 차단에 걸리지 않습니다 ──
