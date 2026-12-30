@@ -332,6 +332,7 @@ async function addHist(uid,label){
       createdAt:firebase.firestore.FieldValue.serverTimestamp()});
   }catch(e){}
 }
+function fedOfSido(s){return s==='경기'?'안성시':(s||'')}   // [2026-12-30] 연맹 이름 표기: 경기 → 안성시연맹
 let LME=null,LMY=null,ISMGR=false,CENTRAL=false,MSIDOS=[],MFEDS=[],NOTICES=[],LAPPS=[],LICS=[];
 // [쓰기 권한] 자격 대장을 고칠 수 있는 사람 = 중앙연맹 또는 권역 관리자.
 //   시도연맹 임원은 조회만 하고, 처리는 중앙연맹에 전달합니다(회장님 방침).
@@ -613,7 +614,7 @@ async function addNoticeGo(m,v,sido,isCentral){
     type:ntypeVal(),target:v('nTarget'),title:v('nTitle'),date:v('nDate'),place:v('nPlace'),fee:v('nFee'),acct:v('nAcct'),until:v('nUntil'),desc:v('nDesc'),
     schedule:v('nSched'),posterUrl:(posterUrl||''),fees:feesVal(),
     sido:(sido==='전국(중앙)'?'전국':sido),
-    issuer:(isCentral?'중앙연맹':(sido+'연맹')),
+    issuer:(isCentral?'중앙연맹':(fedOfSido(sido)+'연맹')),
     approval:(isCentral?'승인':'대기'),
     status:(isCentral?'접수중':'중앙승인 대기'),
     showOnBanner:document.getElementById('nShowBanner').checked,
@@ -706,7 +707,7 @@ async function submitReport(id){
   if(!confirm('결과보고를 제출할까요?\n실시일 '+dt+' · 참석 '+at+' · 합격 '+ps+' · 불합격 '+fl+' · 수납 '+fee+'원\n\n중앙연맹 검토·승인 후 자격 발급이 가능해집니다.'))return;
   await DB.collection('licenseNotices').doc(id).update({
     report:{date:dt.trim(),attend:at.trim(),pass:ps.trim(),fail:fl.trim(),fee:fee.trim(),note:note.trim(),
-      by:(CENTRAL?'중앙연맹':MFEDS.join('·')+'연맹'),submittedAt:new Date().toISOString().slice(0,10)},
+      by:(CENTRAL?'중앙연맹':MFEDS.map(fedOfSido).join('·')+'연맹'),submittedAt:new Date().toISOString().slice(0,10)},
     reportStatus:'제출'});
   alert('결과보고가 제출되었습니다. 중앙연맹 승인 후 [신청 처리·발급]에서 합격자 발급이 가능합니다.');
   loadNotices();
@@ -1422,7 +1423,7 @@ async function issueOneLicense(a,type,sido){
     name:a.name,maskName:maskName(a.name),type:type,grade:gradeOf(a,type)+'급',
     issuedAt:today,expireAt:plus4y(today),status:'유효',
     region:(sido||''),
-    issuer:(CENTRAL?'중앙연맹':((sido||'')+'연맹')),
+    issuer:(CENTRAL?'중앙연맹':(fedOfSido(sido)+'연맹')),
     issuedBy:((LME&&LME.uid)||''),issuedByName:((LMY&&LMY.name)||''),   // [감사] 누가 발급했는지 — 보안 규칙이 본인 기록을 강제합니다
     uid:a.uid||'',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
   if(RT_ALL)RT_ALL[no]={name:a.name,type:type,grade:gradeOf(a,type)+'급',region:sido||'',issuedAt:today,status:'유효'};
@@ -1461,7 +1462,7 @@ async function issueLic(appId){
     for(const type of types){
       const no=await issueOneLicense(a,type,rname);
       issued.push({type:type,no:no});
-      await addHist(a.uid,'[자격] '+type+' '+gradeOf(a,type)+'급 취득 ('+no+' · '+(CENTRAL?'중앙연맹':(rname||'')+'연맹')+')');
+      await addHist(a.uid,'[자격] '+type+' '+gradeOf(a,type)+'급 취득 ('+no+' · '+(CENTRAL?'중앙연맹':fedOfSido(rname)+'연맹')+')');
     }
   }catch(e){
     alert('발급 중 오류: '+e.message+(issued.length?'\n\n이미 발급된 항목: '+issued.map(x=>x.type+' '+x.no).join(', '):''));
@@ -1508,7 +1509,7 @@ async function bulkIssue(){
       for(const type of types){
         const no=await issueOneLicense(a,type,a.sido);
         issued.push({type:type,no:no});
-        await addHist(a.uid,'[자격] '+type+' '+gradeOf(a,type)+'급 취득 ('+no+' · '+(CENTRAL?'중앙연맹':(a.sido||'')+'연맹')+')');
+        await addHist(a.uid,'[자격] '+type+' '+gradeOf(a,type)+'급 취득 ('+no+' · '+(CENTRAL?'중앙연맹':fedOfSido(a.sido)+'연맹')+')');
       }
       await DB.collection('licenseApps').doc(d.id).update({status:'발급완료',licenseNo:issued[0].no,licenseNos:issued});
       if(window.kfdfMail&&a.email)kfdfMail(a.email,'[플라잉디스크연맹] 자격 발급 완료 — '+gradesLabel(a,types),
@@ -2023,7 +2024,7 @@ const LC_EDIT_FIELDS=[
   ['issuedAt','발급일','date',''],
   ['expireAt','유효기간','date','만료일 — 시도연맹은 갱신 요청으로 처리(중앙 승인)'],
   ['status','상태','select',['유효','만료']],
-  ['issuer','발급연맹','text','예: 경기연맹 · 중앙연맹'],
+  ['issuer','발급연맹','text','예: 안성시연맹 · 중앙연맹'],
   ['memo','비고','text','내부 메모 (출력물에 표시되지 않음)']
 ];
 function closeEditLic(){const o=document.getElementById('lcEditOv');if(o)o.remove()}

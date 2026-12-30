@@ -57,7 +57,7 @@ function roleSet(md){return [md.role].concat(md.roles||[]).filter(Boolean)}
 // ── 순수 함수(시험 대상) ──
 function myOrgsOf(md,noCentral){var r=roleSet(md||{}),o=[];md=md||{};
   if(!noCentral&&(md.owner===true||r.indexOf('admin')>=0))o.push({key:'central',name:'대한민국플라잉디스크연맹',level:0,sido:'',gugun:''});
-  if(r.indexOf('sidoOfficer')>=0&&md.sido)o.push({key:'sido_'+md.sido,name:md.sido+'플라잉디스크연맹',level:1,sido:md.sido,gugun:''});
+  if(r.indexOf('sidoOfficer')>=0&&md.sido)o.push({key:'sido_'+md.sido,name:(md.sido==='경기'?'안성시':md.sido)+'플라잉디스크연맹',level:1,sido:md.sido,gugun:''});
   if(r.indexOf('gugunOfficer')>=0&&md.sido&&md.gugun)o.push({key:'gugun_'+md.sido+'_'+md.gugun,name:md.sido+' '+md.gugun+'플라잉디스크연맹',level:2,sido:md.sido,gugun:md.gugun});
   return o}
 function curStep(d){var l=d.line||[];for(var i=0;i<l.length;i++){if(l[i].status!=='승인')return i}return -1}
@@ -116,7 +116,7 @@ window.KFDF_INTRA_CORE={sentOf:sentOf,sendPending:sendPending,isAbsent:isAbsent,
 if(typeof document==='undefined'||!window.firebase)return;
 
 function ctx(){return {uid:ME.uid,orgKey:ORG.key,dir:ORGDIR}}
-function orgName(k){return (ORGDIR[k]&&ORGDIR[k].name)||(k==='central'?'대한민국플라잉디스크연맹':String(k||'').replace(/^sido_/,'').replace(/^gugun_/,'').replace(/_/g,' ')+'플라잉디스크연맹')}
+function orgName(k){return (ORGDIR[k]&&ORGDIR[k].name)||(k==='central'?'대한민국플라잉디스크연맹':String(k||'').replace(/^sido_/,'').replace(/^gugun_/,'').replace(/_/g,' ').replace(/^경기$/,'안성시')+'플라잉디스크연맹')}
 function myTitle(){var m=MEMBERS.find(function(x){return x.uid===ME.uid&&x.orgKey===ORG.key});return (m&&m.title)||''}
 function notifyOrg(k,t){MEMBERS.filter(function(m){return m.orgKey===k&&m.uid!==ME.uid}).forEach(function(m){try{KFDF.notify(m.uid,t,'intranet.html')}catch(e){}})}
 function logOf(act){return {at:now(),uid:ME.uid,name:MY.name||'',org:ORG.name,act:act}}
